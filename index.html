@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Film Studio</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--text:#eceef3;--mute:#9aa3b2;--accent:#f0b429;--ok:#3ecf8e;--bad:#ff6b6b}
+@media (prefers-color-scheme: light){:root{--bg:#f5f6f8;--card:#fff;--line:#dfe3ea;--text:#171a21;--mute:#5b6473;--accent:#b7791f;--ok:#15803d;--bad:#c53030}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 12px}
+h2{font-size:15px;color:var(--mute);margin:22px 0 8px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+#log{max-height:42vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.m{padding:8px 12px;border-radius:10px;white-space:pre-wrap;max-width:92%}
+.u{background:var(--accent);color:#111;align-self:flex-end}
+.a{background:var(--line);align-self:flex-start}
+textarea{width:100%;min-height:90px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;resize:vertical}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center}
+button{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--line);color:var(--text);cursor:pointer}
+button.p{background:var(--accent);color:#111;font-weight:600}
+button:disabled{opacity:.5}
+select{font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px}
+.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--ok)}
+.s{font-size:13px;color:var(--mute)}
+.err{color:var(--bad);font-size:13px;word-break:break-word}
+video{width:100%;border-radius:10px;margin-top:8px;background:#000}
+</style>
+</head>
+<body>
+<main>
+<h1>Film Studio</h1>
+
+<h2>Chat about your story</h2>
+<div class="card">
+  <div id="log"></div>
+  <textarea id="box" placeholder="Describe your film idea, or ask for help..."></textarea>
+  <div class="row">
+    <button class="p" id="send">Chat</button>
+    <select id="mins"><option>10</option><option>5</option><option>3</option><option>15</option></select><span class="s">minutes</span>
+    <button id="make">Make film</button>
+  </div>
+  <div class="s" style="margin-top:6px">"Make film" plans the whole movie from this chat. It asks you before spending anything.</div>
+</div>
+
+<h2>Your films</h2>
+<div id="jobs"></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const hist=[];
+function add(role,text){const d=document.createElement('div');d.className='m '+(role==='user'?'u':'a');d.textContent=text;$('#log').appendChild(d);$('#log').scrollTop=1e9}
+async function chat(){
+  const t=$('#box').value.trim(); if(!t)return;
+  $('#box').value=''; hist.push({role:'user',content:t}); add('user',t);
+  $('#send').disabled=true;
+  try{const r=await (await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:hist})})).json();
+    hist.push({role:'assistant',content:r.reply}); add('assistant',r.reply);}catch(e){add('assistant','Error: '+e)}
+  $('#send').disabled=false;
+}
+async function make(){
+  let brief=hist.map(m=>(m.role==='user'?'USER: ':'ASSISTANT: ')+m.content).join('\n');
+  const t=$('#box').value.trim(); if(t){brief+='\nUSER: '+t; $('#box').value='';}
+  if(!brief.trim()){alert('Write your story idea first.');return}
+  const r=await fetch('/api/film',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:brief,minutes:+$('#mins').value})});
+  const j=await r.json(); if(j.error)alert(j.error); load();
+}
+async function act(id,what){await fetch(`/api/jobs/${id}/${what}`,{method:'POST'}); load()}
+async function load(){
+  const js=await (await fetch('/api/jobs')).json();
+  const box=$('#jobs'); const keep=new Map([...box.querySelectorAll('video')].map(v=>[v.dataset.id,v]));
+  box.innerHTML='';
+  if(!js.length){box.innerHTML='<div class="s">No films yet.</div>';return}
+  for(const j of js){
+    const pct=j.total?Math.round(100*j.done/j.total):0;
+    const d=document.createElement('div');d.className='card';
+    const btn=(j.status==='planned')?`<button class="p" onclick="act('${j.id}','start')">Start (about $${j.estimate})</button>`:
+              (j.status==='paused'||j.status==='error')&&j.total?`<button class="p" onclick="act('${j.id}','start')">Resume</button>`:'';
+    d.innerHTML=`<b>${j.title||'Planning...'}</b> <span class="s">${j.status}</span>
+      <div class="s">${j.message}</div>
+      ${j.total?`<div class="bar"><i style="width:${pct}%"></i></div><div class="s">${j.done} of ${j.total} clips</div>`:''}
+      ${j.last_error&&j.status!=='done'?`<div class="err">${j.last_error}</div>`:''}
+      <div class="row">${btn}${j.has_video?`<a href="/api/jobs/${j.id}/video?dl=1"><button class="p">Download</button></a>`:''}</div>
+      ${j.has_video?`<video controls preload="metadata" src="/api/jobs/${j.id}/video"></video>`:''}`;
+    const old=keep.get(j.id); const nv=d.querySelector('video');
+    if(old&&nv)nv.replaceWith(old);
+    box.appendChild(d);
+  }
+}
+$('#send').onclick=chat; $('#make').onclick=make;
+$('#box').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))chat()});
+load(); setInterval(load,5000);
+</script>
+</body>
+</html>
