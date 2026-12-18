@@ -1,0 +1,5 @@
+Welcome to my channel. In this video, we look at one simple idea.
+
+Each blank line in this file starts a new scene.
+
+Replace this text with your own script, add pictures to the images folder, and run the program.
