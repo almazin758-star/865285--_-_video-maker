@@ -1,4 +1,4 @@
-import base64, json, os, shutil, subprocess, time
+import base64, json, os, shutil, subprocess, threading, time
 import requests
 from config import *
 
@@ -7,6 +7,8 @@ def generate(prompt, image_path, out_path):
     """Make one clip at out_path. image_path = first frame to continue from (or None)."""
     if VIDEO_BACKEND == "mock":
         return _mock(prompt, image_path, out_path)
+    if VIDEO_BACKEND == "local":
+        return _local(prompt, image_path, out_path)
     if VIDEO_BACKEND == "hf":
         return _hf(prompt, image_path, out_path)
     if VIDEO_BACKEND == "fal":
@@ -75,3 +77,45 @@ def _hf(prompt, image_path, out_path):
     if isinstance(clip, dict):
         clip = clip.get("video") or clip.get("path")
     shutil.copy(clip, out_path)
+
+
+_pipes = None
+_gpu_lock = threading.Lock()
+NEG = "worst quality, inconsistent motion, blurry, jittery, distorted, text, watermark, logo"
+
+
+def _load_local():
+    global _pipes
+    if _pipes:
+        return _pipes
+    import torch
+    from diffusers import LTXPipeline, LTXImageToVideoPipeline
+    t2v = LTXPipeline.from_pretrained(LOCAL_MODEL, torch_dtype=getattr(torch, LOCAL_DTYPE))
+    i2v = LTXImageToVideoPipeline.from_pipe(t2v)     # shares the same weights
+    t2v.enable_model_cpu_offload()                   # fits a 16 GB T4
+    try:
+        t2v.vae.enable_tiling()
+    except Exception:
+        pass
+    _pipes = (t2v, i2v)
+    return _pipes
+
+
+def _local(prompt, image_path, out_path):
+    """Runs the open-source model on this computer's GPU. One clip at a time."""
+    import numpy as np
+    from diffusers.utils import export_to_video, load_image
+    with _gpu_lock:
+        t2v, i2v = _load_local()
+        n = (SHOT_SECONDS * 24) // 8 * 8 + 1
+        common = dict(prompt=prompt, negative_prompt=NEG, width=768, height=448,
+                      num_frames=n, num_inference_steps=LOCAL_STEPS)
+        if image_path:
+            frames = i2v(image=load_image(image_path).resize((768, 448)), **common).frames[0]
+        else:
+            frames = t2v(**common).frames[0]
+    arr = np.asarray(frames[len(frames) // 2])
+    mean = arr.mean() / (255.0 if arr.dtype == np.uint8 else 1.0)
+    if mean < 0.01:
+        raise RuntimeError("The clip came out black. Set LOCAL_DTYPE=bfloat16 and run again.")
+    export_to_video(frames, str(out_path), fps=24)

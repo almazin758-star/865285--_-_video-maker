@@ -3,7 +3,7 @@ from pathlib import Path
 import llm, video
 from config import *
 
-ROOT = Path("projects")
+ROOT = Path(PROJECTS_DIR)
 LOCK = threading.Lock()
 JOBS = {}       # id -> state dict (also saved to projects/<id>/state.json)
 RUNNING = set()
@@ -227,7 +227,7 @@ def assemble(st):
     norm, durs, offsets, t = [], [], [], 0.0
     for g, (si, sh) in enumerate(items):
         out = tmp / f"n{g:04d}.mp4"
-        vf = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,"
+        vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
               f"fps={FPS}")
         if end_text and g == len(items) - 1:
             tf = tmp / "end.txt"
