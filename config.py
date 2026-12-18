@@ -25,3 +25,5 @@ PROJECTS_DIR = E("PROJECTS_DIR", "projects")
 # GPU sources in order of preference, e.g. "local,hf,fal". Empty = just VIDEO_BACKEND.
 BACKENDS = E("BACKENDS", "")
 SYNC_REPO = E("SYNC_REPO", "")                       # Hugging Face dataset used to share progress between computers
+LOCAL_WIDTH = int(E("LOCAL_WIDTH", "640"))              # must be a multiple of 32 (smaller = less GPU memory)
+LOCAL_HEIGHT = int(E("LOCAL_HEIGHT", "352"))

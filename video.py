@@ -124,10 +124,11 @@ def _load_local():
         t2v = LTXPipeline.from_pretrained(LOCAL_MODEL, torch_dtype=dt, low_cpu_mem_usage=True)
         t2v.enable_model_cpu_offload()
     i2v = LTXImageToVideoPipeline.from_pipe(t2v)     # shares the same weights
-    try:
-        t2v.vae.enable_tiling()
-    except Exception:
-        pass
+    for f in ("enable_tiling", "enable_slicing"):
+        try:
+            getattr(t2v.vae, f)()
+        except Exception:
+            pass
     _pipes = (t2v, i2v)
     return _pipes
 
@@ -139,12 +140,17 @@ def _local(prompt, image_path, out_path):
     with _gpu_lock:
         t2v, i2v = _load_local()
         n = (SHOT_SECONDS * 24) // 8 * 8 + 1
-        common = dict(prompt=prompt, negative_prompt=NEG, width=768, height=448,
+        common = dict(prompt=prompt, negative_prompt=NEG, width=LOCAL_WIDTH, height=LOCAL_HEIGHT,
                       num_frames=n, num_inference_steps=LOCAL_STEPS)
         if image_path:
-            frames = i2v(image=load_image(image_path).resize((768, 448)), **common).frames[0]
+            frames = i2v(image=load_image(image_path).resize((LOCAL_WIDTH, LOCAL_HEIGHT)), **common).frames[0]
         else:
             frames = t2v(**common).frames[0]
+    try:
+        import torch
+        torch.cuda.empty_cache()
+    except Exception:
+        pass
     arr = np.asarray(frames[len(frames) // 2])
     mean = arr.mean() / (255.0 if arr.dtype == np.uint8 else 1.0)
     if mean < 0.01:

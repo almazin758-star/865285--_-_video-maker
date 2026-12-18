@@ -8,7 +8,8 @@ WORK = "/kaggle/working" if os.path.isdir("/kaggle/working") else ("/content" if
 os.environ.setdefault("VIDEO_BACKEND", "local")
 os.environ.setdefault("BACKENDS", "local,hf")      # your GPU first, free Hugging Face next
 os.environ.setdefault("CONCURRENCY", "1")
-os.environ.setdefault("SHOT_SECONDS", "5")
+os.environ.setdefault("SHOT_SECONDS", "4")
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 os.environ.setdefault("PROJECTS_DIR", WORK + "/projects")
 os.environ.setdefault("NARRATION", "1")
 
