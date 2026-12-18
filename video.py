@@ -1,4 +1,4 @@
-import base64, json, os, re, shutil, subprocess, threading, time
+import os, re, shutil, subprocess, threading, time
 import requests
 from config import *
 
@@ -11,8 +11,6 @@ RECHECK_SECONDS = 30 * 60    # how often a "better" source is tried again after 
 
 
 def _usable(b):
-    if b == "fal":
-        return bool(os.environ.get("FAL_KEY"))
     if b == "hf":
         return bool(os.environ.get("HF_TOKEN"))
     if b == "local":
@@ -37,7 +35,7 @@ def generate(prompt, image_path, out_path):
     When one runs out of quota it is skipped until it resets, then used again first."""
     global WAITING
     order = [b.strip() for b in (BACKENDS or VIDEO_BACKEND).split(",") if b.strip()]
-    runners = {"fal": _fal, "hf": _hf, "local": _local, "mock": _mock}
+    runners = {"hf": _hf, "local": _local, "mock": _mock}
     errors = []
     while True:
         tried, hard = False, False
@@ -66,39 +64,6 @@ def generate(prompt, image_path, out_path):
         WAITING = f"All free GPU sources are used up. Waiting about {int(wait // 3600)}h {int(wait % 3600 // 60)}m for the first to reset."
         print("[gpu]", WAITING, flush=True)
         time.sleep(min(wait, 900))                              # check again at least every 15 minutes
-
-
-def _fal(prompt, image_path, out_path):
-    key = os.environ["FAL_KEY"]
-    head = {"Authorization": f"Key {key}", "Content-Type": "application/json"}
-    body = {"prompt": prompt, "duration": f"{SHOT_SECONDS}s", "aspect_ratio": "16:9",
-            "resolution": "720p", "generate_audio": False}
-    if image_path:
-        b64 = base64.b64encode(open(image_path, "rb").read()).decode()
-        body["image_url"] = "data:image/jpeg;base64," + b64
-    if FAL_EXTRA_JSON:
-        body.update(json.loads(FAL_EXTRA_JSON))
-    model = FAL_I2V if image_path else FAL_T2V
-    r = requests.post(f"https://queue.fal.run/{model}", headers=head, json=body, timeout=180)
-    if r.status_code >= 400:
-        raise RuntimeError(f"fal submit {r.status_code}: {r.text[:300]}")
-    job = r.json()
-    status_url, response_url = job["status_url"], job["response_url"]
-    deadline = time.time() + 20 * 60
-    while time.time() < deadline:
-        time.sleep(6)
-        s = requests.get(status_url, headers=head, timeout=60)
-        if s.status_code < 400 and s.json().get("status") == "COMPLETED":
-            break
-    else:
-        raise RuntimeError("fal timed out")
-    res = requests.get(response_url, headers=head, timeout=60)
-    data = res.json()
-    if res.status_code >= 400 or "video" not in data:
-        raise RuntimeError(f"fal failed: {res.text[:300]}")
-    clip = requests.get(data["video"]["url"], timeout=300)
-    clip.raise_for_status()
-    open(out_path, "wb").write(clip.content)
 
 
 def _mock(prompt, image_path, out_path):

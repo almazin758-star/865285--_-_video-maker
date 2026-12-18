@@ -71,7 +71,7 @@ def summary(st):
     errs = [sh["error"] for sh in shots if sh.get("error") and not sh.get("done")]
     return {"id": st["id"], "title": st.get("plan", {}).get("title", ""), "prompt": st["prompt"][:200],
             "minutes": st["minutes"], "status": st["status"], "message": st["message"] + ((" | " + video.WAITING) if video.WAITING else ""),
-            "done": done, "total": len(shots), "estimate": st.get("estimate"),
+            "done": done, "total": len(shots),
             "last_error": errs[-1] if errs else "", "has_video": bool(st.get("output"))}
 
 
@@ -131,10 +131,9 @@ def _plan(st):
                       "bible": outline["character_bible"], "end_text": outline.get("end_text", ""),
                       "scenes": scenes}
         n = sum(len(s["shots"]) for s in scenes)
-        st["estimate"] = round(n * SHOT_SECONDS * PRICE_PER_SEC, 2)
         st["status"] = "planned"
         say(st, f"Plan ready: {len(scenes)} scenes, {n} clips, about {n * SHOT_SECONDS / 60:.1f} min. "
-                f"Estimated cost about ${st['estimate']}. Tap Start to begin.")
+                f"All free GPU. Tap Start to begin.")
     except Exception as e:
         st["status"] = "error"
         say(st, f"Planning failed: {e}")
