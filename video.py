@@ -102,14 +102,28 @@ NEG = "worst quality, inconsistent motion, blurry, jittery, distorted, text, wat
 
 
 def _load_local():
+    """Loads the model with low memory use so it fits Colab's free 12 GB RAM and 16 GB T4."""
     global _pipes
     if _pipes:
         return _pipes
     import torch
     from diffusers import LTXPipeline, LTXImageToVideoPipeline
-    t2v = LTXPipeline.from_pretrained(LOCAL_MODEL, torch_dtype=getattr(torch, LOCAL_DTYPE))
+    dt = getattr(torch, LOCAL_DTYPE)
+    try:
+        # The text encoder (T5) is the memory hog: load it in 8-bit straight onto the GPU.
+        from transformers import T5EncoderModel, BitsAndBytesConfig
+        te = T5EncoderModel.from_pretrained(
+            LOCAL_MODEL, subfolder="text_encoder", torch_dtype=dt, low_cpu_mem_usage=True,
+            quantization_config=BitsAndBytesConfig(load_in_8bit=True), device_map={"": 0})
+        t2v = LTXPipeline.from_pretrained(LOCAL_MODEL, text_encoder=te, torch_dtype=dt, low_cpu_mem_usage=True)
+        t2v.transformer.to("cuda")
+        t2v.vae.to("cuda")
+        print("[gpu] model loaded (8-bit text encoder)", flush=True)
+    except Exception as e:
+        print("[gpu] low-memory load failed, trying normal load:", str(e)[:200], flush=True)
+        t2v = LTXPipeline.from_pretrained(LOCAL_MODEL, torch_dtype=dt, low_cpu_mem_usage=True)
+        t2v.enable_model_cpu_offload()
     i2v = LTXImageToVideoPipeline.from_pipe(t2v)     # shares the same weights
-    t2v.enable_model_cpu_offload()                   # fits a 16 GB T4
     try:
         t2v.vae.enable_tiling()
     except Exception:
