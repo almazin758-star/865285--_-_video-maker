@@ -1,0 +1,77 @@
+# Blank line = new scene. IMAGE: = picture prompt (or a file name in images/). || text = words shown on screen.
+# SONG = plays your whole song, with the IMAGE lines shown in turn. SECONDS: = silent scene length.
+
+IMAGE: rainy city street at night, neon reflections in puddles, a lone man in a long coat and hat walking away || JUST ASK
+SECONDS: 6
+
+IMAGE: a detective in a long coat and hat knocking on a locked door in a rainy alley
+The city never sleeps, and tonight it is full of questions. Inspector Noor has walked these wet streets for years, chasing one answer. Every door he knocks on is locked. Every voice tells him something different.
+
+IMAGE: crowded night market with whispering shadows, smoke and lanterns
+Rumors in the market. Lies in the papers. Noise on every screen. The more he searches, the more the truth slips away, like smoke through his fingers.
+
+IMAGE: a mysterious stranger in shadows under a streetlamp whispering to the detective
+He has tried everything, except the simplest thing of all. In a quiet corner, a stranger leans close, and whispers two words.
+
+IMAGE: close up of a shadowed face under a hat, a single beam of light
+Just ask.
+
+SONG
+IMAGE: silhouette of a dancer in a hat and coat under a spotlight on a rain-slick street
+IMAGE: dancer spinning with coat flying, rain drops frozen in the air, neon lights
+IMAGE: shadows of dancers on a brick wall, streetlight glow
+IMAGE: an old theatre staircase of light, a dancer silhouetted mid-leap
+IMAGE: crowd of silhouettes dancing in the rain under neon signs
+IMAGE: neon city skyline at night with glowing rain
+IMAGE: a spotlight sweeping an empty theatre stage with red curtains
+IMAGE: polished shoes stepping through a puddle, neon reflections
+IMAGE: hands raised in a crowd, silhouetted against a glowing light
+IMAGE: city rooftops at dawn, light breaking through clouds
+
+IMAGE: the detective's face lit by the glow of a phone screen in a dark alley
+Noor takes out his phone. A small glowing window in the dark. He types his question, the one he has carried for years.
+
+IMAGE: city lights turning off one by one, a single glowing beam pointing the way
+No rumors. No noise. Just clear answers, found in seconds. For the first time, the city goes quiet, and the truth steps into the light.
+
+IMAGE: glowing world map at night with Bangladesh lit up, lines of light connecting cities
+It is a search engine built for Bangladesh, and for the whole world. Every village, every city, every question deserves an answer.
+
+IMAGE: people on a busy city street at night, each looking at a glowing phone, hopeful faces
+Students, shopkeepers, families, from Dhaka to the far corners of the earth. Everyone has a question. Everyone deserves an answer.
+
+SONG
+IMAGE: a dancer's shadow stretching across a wet street at midnight
+IMAGE: a group of silhouettes in hats and coats dancing in a foggy alley
+IMAGE: a grand old theatre with golden light spilling from the doors
+IMAGE: a dancer spinning on a stage in a single white spotlight, dark crowd watching
+IMAGE: rain on a window with the neon city blurred behind it
+IMAGE: a street musician's shadow on a brick wall, warm lamp light
+IMAGE: crowd of people dancing together on a rooftop at night, city lights below
+IMAGE: a clock tower at midnight with glowing moon and clouds
+IMAGE: silhouettes clapping with raised hands, golden stage light
+IMAGE: the first golden sunrise over the city rooftops
+
+IMAGE: the detective walking toward a sunrise on an empty street
+Noor closes the case. The long night is over. The answer was never hidden. He only needed the right place to ask.
+
+IMAGE: a doorway of warm golden light opening in a dark wall
+Now it is your turn. Whatever you are looking for, whatever keeps you up at night, there is a quiet place that can help.
+
+SONG
+IMAGE: a lone silhouette stepping into a pool of golden light on a quiet street
+IMAGE: a dancer in a hat and coat spinning as the rain stops
+IMAGE: a huge crowd of silhouettes under a glowing sky, hands raised
+IMAGE: a lit theatre marquee glowing in the blue dawn, no text
+IMAGE: a dancer's shadow on a wall as sunrise spreads across the bricks
+IMAGE: wide aerial view of a city waking up, golden light on rooftops
+IMAGE: silhouettes dancing on a bridge over a river at sunrise
+IMAGE: confetti of golden light falling over a joyful crowd
+IMAGE: one dancer taking a final bow on an empty stage in a spotlight
+IMAGE: the city glowing warm and calm under a pink morning sky
+
+IMAGE: sunrise over a city skyline, glowing golden light on the clouds || nirobo.pages.dev
+Open your browser. Type nirobo dot pages dot dev. And just ask.
+
+IMAGE: a warm glowing window in a dark night sky, simple and calm || nirobo.pages.dev
+SECONDS: 8
