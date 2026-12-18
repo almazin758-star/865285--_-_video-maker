@@ -4,10 +4,12 @@ Env: STORY (text, or the word TEST for a 2-clip test), MINUTES.
 import os, shutil, subprocess, sys, time
 from pathlib import Path
 
+WORK = "/kaggle/working" if os.path.isdir("/kaggle/working") else ("/content" if os.path.isdir("/content") else os.getcwd())
 os.environ.setdefault("VIDEO_BACKEND", "local")
+os.environ.setdefault("BACKENDS", "local,hf")      # your GPU first, free Hugging Face next
 os.environ.setdefault("CONCURRENCY", "1")
 os.environ.setdefault("SHOT_SECONDS", "5")
-os.environ.setdefault("PROJECTS_DIR", "/kaggle/working/projects")
+os.environ.setdefault("PROJECTS_DIR", WORK + "/projects")
 os.environ.setdefault("NARRATION", "1")
 
 try:  # Kaggle "Secrets"
@@ -15,6 +17,15 @@ try:  # Kaggle "Secrets"
     for k in ("GEMINI_API_KEY", "HF_TOKEN"):
         try:
             os.environ.setdefault(k, UserSecretsClient().get_secret(k))
+        except Exception:
+            pass
+except Exception:
+    pass
+try:  # Google Colab "Secrets"
+    from google.colab import userdata
+    for k_ in ("GEMINI_API_KEY", "HF_TOKEN"):
+        try:
+            os.environ.setdefault(k_, userdata.get(k_))
         except Exception:
             pass
 except Exception:
@@ -35,7 +46,7 @@ from config import SHOT_SECONDS
 if story.upper() == "TEST":
     for i in range(2):
         s = time.time()
-        out = Path(f"/kaggle/working/test{i + 1}.mp4")
+        out = Path(f"{WORK}/test{i + 1}.mp4")
         video.generate("A woman in a simple blue sari walks through a rainy Dhaka street at dusk, "
                        "warm shop lights, camera follows from behind, realistic cinematic", None, out)
         print(f"test clip {i + 1} done in {(time.time() - s) / 60:.1f} minutes -> {out}", flush=True)
@@ -80,9 +91,11 @@ while True:
 
 st = pipeline.JOBS[pid]
 if st["status"] == "done":
-    shutil.copy(st["output"], "/kaggle/working/movie.mp4")
-    print("FINISHED. Download movie.mp4 from the Output tab.", flush=True)
+    shutil.copy(st["output"], WORK + "/movie.mp4")
+    print("FINISHED. Download movie.mp4 from the Output tab (also saved in your private Hugging Face dataset).", flush=True)
 else:
     print("Not finished. Last error:", pipeline.summary(st)["last_error"], flush=True)
-    print("To continue: save this version, then attach its output as input to a new run.", flush=True)
+    print("To continue: just run this notebook again (Kaggle or Colab). It picks up from the saved progress.", flush=True)
+import sync
+sync.push(pipeline.ROOT)
 os._exit(0)

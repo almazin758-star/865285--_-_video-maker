@@ -1,19 +1,71 @@
-import base64, json, os, shutil, subprocess, threading, time
+import base64, json, os, re, shutil, subprocess, threading, time
 import requests
 from config import *
 
 
+WAITING = ""                 # shown in the app while every GPU source is waiting for its quota
+_cool = {}                   # backend -> time when it may be tried again
+QUOTA_WORDS = ("quota", "exceeded", "too many requests", "429", "rate limit", "zerogpu",
+               "insufficient", "credit", "balance", "payment", "queue is full", "no gpu")
+RECHECK_SECONDS = 30 * 60    # how often a "better" source is tried again after it ran out
+
+
+def _usable(b):
+    if b == "fal":
+        return bool(os.environ.get("FAL_KEY"))
+    if b == "hf":
+        return bool(os.environ.get("HF_TOKEN"))
+    if b == "local":
+        try:
+            import torch
+            return torch.cuda.is_available()
+        except Exception:
+            return False
+    return True              # mock
+
+
+def _cooldown_from(msg):
+    """Hugging Face says 'Try again in 0:12:34'. Use it if present, else re-check soon."""
+    m = re.search(r"in (\d+):(\d{2}):(\d{2})", msg)
+    if m:
+        return int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) + 30
+    return RECHECK_SECONDS
+
+
 def generate(prompt, image_path, out_path):
-    """Make one clip at out_path. image_path = first frame to continue from (or None)."""
-    if VIDEO_BACKEND == "mock":
-        return _mock(prompt, image_path, out_path)
-    if VIDEO_BACKEND == "local":
-        return _local(prompt, image_path, out_path)
-    if VIDEO_BACKEND == "hf":
-        return _hf(prompt, image_path, out_path)
-    if VIDEO_BACKEND == "fal":
-        return _fal(prompt, image_path, out_path)
-    raise RuntimeError("Unknown VIDEO_BACKEND " + VIDEO_BACKEND)
+    """Make one clip at out_path. Tries your GPU sources best-first (BACKENDS order).
+    When one runs out of quota it is skipped until it resets, then used again first."""
+    global WAITING
+    order = [b.strip() for b in (BACKENDS or VIDEO_BACKEND).split(",") if b.strip()]
+    runners = {"fal": _fal, "hf": _hf, "local": _local, "mock": _mock}
+    errors = []
+    while True:
+        tried, hard = False, False
+        for b in order:
+            if b not in runners or not _usable(b) or _cool.get(b, 0) > time.time():
+                continue
+            tried = True
+            try:
+                runners[b](prompt, image_path, out_path)
+                WAITING = ""
+                return b
+            except Exception as e:
+                msg = str(e)
+                errors.append(f"{b}: {msg[:150]}")
+                if any(w in msg.lower() for w in QUOTA_WORDS):
+                    _cool[b] = time.time() + _cooldown_from(msg)
+                    print(f"[gpu] {b} is out of quota, switching. Will re-check later.", flush=True)
+                else:
+                    hard = True
+        live = [t for b, t in _cool.items() if b in order and t > time.time() and _usable(b)]
+        if hard or (tried and not live):
+            raise RuntimeError("; ".join(errors[-3:]))          # real errors, not quota: let the clip retry logic handle it
+        if not live:
+            raise RuntimeError("No GPU source is set up. " + "; ".join(errors[-3:]))
+        wait = max(5, min(live) - time.time())
+        WAITING = f"All free GPU sources are used up. Waiting about {int(wait // 3600)}h {int(wait % 3600 // 60)}m for the first to reset."
+        print("[gpu]", WAITING, flush=True)
+        time.sleep(min(wait, 900))                              # check again at least every 15 minutes
 
 
 def _fal(prompt, image_path, out_path):

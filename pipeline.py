@@ -1,6 +1,6 @@
 import concurrent.futures as cf, json, math, os, subprocess, sys, threading, time, traceback
 from pathlib import Path
-import llm, video
+import llm, video, sync
 from config import *
 
 ROOT = Path(PROJECTS_DIR)
@@ -52,7 +52,11 @@ def say(st, msg):
 
 
 def load_all():
-    ROOT.mkdir(exist_ok=True)
+    ROOT.mkdir(parents=True, exist_ok=True)
+    if sync.enabled():
+        if not any(ROOT.glob("*/state.json")):
+            sync.pull(ROOT)
+        sync.start_background(ROOT)
     for f in ROOT.glob("*/state.json"):
         st = json.loads(f.read_text())
         if st["status"] in ("planning", "running"):
@@ -66,7 +70,7 @@ def summary(st):
     done = sum(1 for sh in shots if sh.get("done"))
     errs = [sh["error"] for sh in shots if sh.get("error") and not sh.get("done")]
     return {"id": st["id"], "title": st.get("plan", {}).get("title", ""), "prompt": st["prompt"][:200],
-            "minutes": st["minutes"], "status": st["status"], "message": st["message"],
+            "minutes": st["minutes"], "status": st["status"], "message": st["message"] + ((" | " + video.WAITING) if video.WAITING else ""),
             "done": done, "total": len(shots), "estimate": st.get("estimate"),
             "last_error": errs[-1] if errs else "", "has_video": bool(st.get("output"))}
 
@@ -214,6 +218,7 @@ def _run(st):
         say(st, f"Stopped: {e}. Tap Resume.")
     finally:
         RUNNING.discard(st["id"])
+        sync.push(ROOT)
 
 
 # ---------- assembly ----------

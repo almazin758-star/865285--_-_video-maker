@@ -26,3 +26,7 @@ LOCAL_MODEL = E("LOCAL_MODEL", "Lightricks/LTX-Video")
 LOCAL_DTYPE = E("LOCAL_DTYPE", "float16")            # T4 GPUs: float16. Try bfloat16 if clips come out black.
 LOCAL_STEPS = int(E("LOCAL_STEPS", "25"))
 PROJECTS_DIR = E("PROJECTS_DIR", "projects")
+
+# GPU sources in order of preference, e.g. "local,hf,fal". Empty = just VIDEO_BACKEND.
+BACKENDS = E("BACKENDS", "")
+SYNC_REPO = E("SYNC_REPO", "")                       # Hugging Face dataset used to share progress between computers

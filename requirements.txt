@@ -2,3 +2,4 @@ flask
 requests
 edge-tts
 gradio_client
+huggingface_hub
