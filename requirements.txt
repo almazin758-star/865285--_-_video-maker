@@ -1,3 +1,4 @@
 flask
 requests
 edge-tts
+gradio_client

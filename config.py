@@ -3,8 +3,9 @@ import os
 E = os.environ.get
 
 SHOT_SECONDS = int(E("SHOT_SECONDS", "6"))          # clip length (Veo accepts 4, 6 or 8)
-CONCURRENCY = int(E("CONCURRENCY", "4"))             # scenes generated at the same time
-VIDEO_BACKEND = E("VIDEO_BACKEND", "fal")            # fal | mock
+CONCURRENCY = int(E("CONCURRENCY", "4" if E("FAL_KEY") else "1"))             # scenes generated at the same time
+VIDEO_BACKEND = E("VIDEO_BACKEND", "fal" if E("FAL_KEY") else "hf")   # fal (paid) | hf (free) | mock
+HF_SPACE = E("HF_SPACE", "Lightricks/ltx-2")         # free Hugging Face Space that makes the clips
 LLM_PROVIDER = E("LLM_PROVIDER", "gemini")           # gemini | anthropic | mock
 LLM_MODEL = E("LLM_MODEL", {"gemini": "gemini-2.5-flash", "anthropic": "claude-sonnet-5-5"}.get(E("LLM_PROVIDER", "gemini"), ""))
 
