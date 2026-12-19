@@ -78,22 +78,70 @@ def _mock(prompt, image_path, out_path):
         raise RuntimeError(p.stderr[-300:])
 
 
+_bad_spaces = {}
+
+
+def _flatten(x):
+    if isinstance(x, (list, tuple)):
+        for i in x:
+            yield from _flatten(i)
+    elif isinstance(x, dict):
+        for i in x.values():
+            yield from _flatten(i)
+    else:
+        yield x
+
+
+def _find_video(res):
+    for x in _flatten(res):
+        if isinstance(x, str) and x.lower().endswith((".mp4", ".webm", ".mov")) and os.path.exists(x):
+            return x
+    raise RuntimeError("the Space returned no video file")
+
+
+def _pick(api, prompt, image_path, handle_file):
+    """Finds the Space's generate function and fills in only the prompt and the start image."""
+    for ep, info in api.items():
+        kwargs, has_prompt = {}, False
+        for p in info.get("parameters", []):
+            n = p["parameter_name"]
+            ln = n.lower()
+            if "prompt" in ln and not any(w in ln for w in ("negative", "enhance", "upsample")):
+                kwargs[n] = prompt
+                has_prompt = True
+            elif ("image" in ln or "img" in ln) and not any(w in ln for w in ("end", "last", "tail")):
+                kwargs[n] = handle_file(image_path) if image_path else None
+        if has_prompt:
+            return ep, kwargs
+    raise RuntimeError("no text-to-video function found")
+
+
 def _hf(prompt, image_path, out_path):
-    """Free: uses a public Hugging Face Space (ZeroGPU). Limited by your free daily quota."""
+    """Free: tries public Hugging Face Spaces one by one. Limited by your free daily quota."""
     from gradio_client import Client, handle_file
     token = os.environ.get("HF_TOKEN")
-    try:
-        client = Client(HF_SPACE, token=token)
-    except TypeError:
-        client = Client(HF_SPACE, hf_token=token)
-    kwargs = {"prompt": prompt, "duration": float(SHOT_SECONDS), "enhance_prompt": True}
-    if image_path:
-        kwargs["input_image"] = handle_file(image_path)
-    res = client.predict(api_name="/generate_video", **kwargs)
-    clip = res[0] if isinstance(res, (list, tuple)) else res
-    if isinstance(clip, dict):
-        clip = clip.get("video") or clip.get("path")
-    shutil.copy(clip, out_path)
+    errors = []
+    for space in HF_SPACES:
+        if _bad_spaces.get(space, 0) > time.time():
+            continue
+        try:
+            try:
+                client = Client(space, token=token)
+            except TypeError:
+                client = Client(space, hf_token=token)
+            api = client.view_api(return_format="dict", print_info=False)["named_endpoints"]
+            ep, kwargs = _pick(api, prompt, image_path, handle_file)
+            res = client.predict(api_name=ep, **kwargs)
+            shutil.copy(_find_video(res), out_path)
+            return
+        except Exception as e:
+            msg = str(e)
+            if any(w in msg.lower() for w in QUOTA_WORDS):
+                raise                                   # your daily quota is shared by all Spaces
+            errors.append(f"{space}: {msg[:120]}")
+            _bad_spaces[space] = time.time() + 3600     # skip a broken Space for an hour
+            print(f"[hf] {space} did not work, trying the next one: {msg[:100]}", flush=True)
+    raise RuntimeError("No free Space worked. " + "; ".join(errors[-3:]))
 
 
 _pipes = None

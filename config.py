@@ -5,7 +5,7 @@ E = os.environ.get
 SHOT_SECONDS = int(E("SHOT_SECONDS", "6"))          # clip length (Veo accepts 4, 6 or 8)
 CONCURRENCY = int(E("CONCURRENCY", "1"))             # scenes generated at the same time
 VIDEO_BACKEND = E("VIDEO_BACKEND", "hf")             # hf | local (own GPU, e.g. Kaggle/Colab) | mock
-HF_SPACE = E("HF_SPACE", "Lightricks/ltx-2")         # free Hugging Face Space that makes the clips
+HF_SPACES = [s.strip() for s in E("HF_SPACES", "Lightricks/ltx-2,KingNish/wan2-2-fast,AlekseyCalvin/FastWan2.2_5B_TI2V,luca115/wan2-2-5b-fast-t2v-i2v-t2i").split(",") if s.strip()]  # free Hugging Face Spaces, tried in order
 LLM_PROVIDER = E("LLM_PROVIDER", "gemini")           # gemini | anthropic | mock
 LLM_MODEL = E("LLM_MODEL", {"gemini": "gemini-2.5-flash", "anthropic": "claude-sonnet-5-5"}.get(E("LLM_PROVIDER", "gemini"), ""))
 
