@@ -7,7 +7,7 @@ CONCURRENCY = int(E("CONCURRENCY", "1"))             # scenes generated at the s
 VIDEO_BACKEND = E("VIDEO_BACKEND", "hf")             # hf | local (own GPU, e.g. Kaggle/Colab) | mock
 HF_SPACES = [s.strip() for s in E("HF_SPACES", "Lightricks/ltx-2,KingNish/wan2-2-fast,AlekseyCalvin/FastWan2.2_5B_TI2V,luca115/wan2-2-5b-fast-t2v-i2v-t2i").split(",") if s.strip()]  # free Hugging Face Spaces, tried in order
 LLM_PROVIDER = E("LLM_PROVIDER", "gemini")           # gemini | anthropic | mock
-LLM_MODEL = E("LLM_MODEL", {"gemini": "gemini-2.5-flash", "anthropic": "claude-sonnet-5-5"}.get(E("LLM_PROVIDER", "gemini"), ""))
+LLM_MODEL = E("LLM_MODEL", {"gemini": "gemini-3.5-flash", "anthropic": "claude-sonnet-5-5"}.get(E("LLM_PROVIDER", "gemini"), ""))
 
 
 NARRATION = E("NARRATION", "1") == "1"
