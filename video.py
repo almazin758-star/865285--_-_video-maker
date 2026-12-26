@@ -146,59 +146,84 @@ def _hf(prompt, image_path, out_path):
 
 _pipes = None
 _gpu_lock = threading.Lock()
+_embeds = {}            # prompt text -> (embeds, mask), kept on the CPU
 NEG = "worst quality, inconsistent motion, blurry, jittery, distorted, text, watermark, logo"
 
 
+def _encode(prompts):
+    """Turns prompts into numbers with the big text model, then frees the GPU again.
+    (The text model and the video model do not fit on a 15 GB T4 together.)"""
+    import gc, torch
+    from transformers import T5EncoderModel, BitsAndBytesConfig
+    from diffusers import LTXPipeline
+    todo = [p for p in dict.fromkeys([NEG] + list(prompts)) if p not in _embeds]
+    if not todo:
+        return
+    dt = getattr(torch, LOCAL_DTYPE)
+    print(f"[gpu] reading {len(todo)} prompt(s) with the text model...", flush=True)
+    te = T5EncoderModel.from_pretrained(
+        LOCAL_MODEL, subfolder="text_encoder", torch_dtype=dt, low_cpu_mem_usage=True,
+        quantization_config=BitsAndBytesConfig(load_in_8bit=True), device_map={"": 0})
+    enc = LTXPipeline.from_pretrained(LOCAL_MODEL, transformer=None, vae=None, text_encoder=te, torch_dtype=dt)
+    with torch.no_grad():
+        for i in range(0, len(todo), 8):
+            chunk = todo[i:i + 8]
+            pe, pm, _, _ = enc.encode_prompt(chunk, do_classifier_free_guidance=False, device="cuda")
+            for p, e, m in zip(chunk, pe, pm):
+                _embeds[p] = (e.unsqueeze(0).cpu(), m.unsqueeze(0).cpu())
+    del enc, te
+    gc.collect()
+    torch.cuda.empty_cache()
+
+
+def prepare(prompts):
+    """Called once before generating: reads all prompts in one go so the text model loads only once."""
+    order = [b.strip() for b in (BACKENDS or VIDEO_BACKEND).split(",") if b.strip()]
+    if "local" in order and _usable("local"):
+        with _gpu_lock:
+            _encode(prompts)
+
+
 def _load_local():
-    """Loads the model with low memory use so it fits Colab's free 12 GB RAM and 16 GB T4."""
+    """The video model alone (no text model) fits easily on a T4."""
     global _pipes
     if _pipes:
         return _pipes
     import torch
     from diffusers import LTXPipeline, LTXImageToVideoPipeline
     dt = getattr(torch, LOCAL_DTYPE)
-    try:
-        # The text encoder (T5) is the memory hog: load it in 8-bit straight onto the GPU.
-        from transformers import T5EncoderModel, BitsAndBytesConfig
-        te = T5EncoderModel.from_pretrained(
-            LOCAL_MODEL, subfolder="text_encoder", torch_dtype=dt, low_cpu_mem_usage=True,
-            quantization_config=BitsAndBytesConfig(load_in_8bit=True), device_map={"": 0})
-        t2v = LTXPipeline.from_pretrained(LOCAL_MODEL, text_encoder=te, torch_dtype=dt, low_cpu_mem_usage=True)
-        t2v.transformer.to("cuda")
-        t2v.vae.to("cuda")
-        print("[gpu] model loaded (8-bit text encoder)", flush=True)
-    except Exception as e:
-        print("[gpu] low-memory load failed, trying normal load:", str(e)[:200], flush=True)
-        t2v = LTXPipeline.from_pretrained(LOCAL_MODEL, torch_dtype=dt, low_cpu_mem_usage=True)
-        t2v.enable_model_cpu_offload()
+    t2v = LTXPipeline.from_pretrained(LOCAL_MODEL, text_encoder=None, tokenizer=None,
+                                      torch_dtype=dt, low_cpu_mem_usage=True)
+    t2v.to("cuda")
     i2v = LTXImageToVideoPipeline.from_pipe(t2v)     # shares the same weights
     for f in ("enable_tiling", "enable_slicing"):
         try:
             getattr(t2v.vae, f)()
         except Exception:
             pass
+    print("[gpu] video model loaded", flush=True)
     _pipes = (t2v, i2v)
     return _pipes
 
 
 def _local(prompt, image_path, out_path):
     """Runs the open-source model on this computer's GPU. One clip at a time."""
-    import numpy as np
+    import numpy as np, torch
     from diffusers.utils import export_to_video, load_image
     with _gpu_lock:
+        _encode([prompt])
         t2v, i2v = _load_local()
+        pe, pm = _embeds[prompt]
+        ne, nm = _embeds[NEG]
         n = (SHOT_SECONDS * 24) // 8 * 8 + 1
-        common = dict(prompt=prompt, negative_prompt=NEG, width=LOCAL_WIDTH, height=LOCAL_HEIGHT,
-                      num_frames=n, num_inference_steps=LOCAL_STEPS)
+        common = dict(prompt_embeds=pe.cuda(), prompt_attention_mask=pm.cuda(),
+                      negative_prompt_embeds=ne.cuda(), negative_prompt_attention_mask=nm.cuda(),
+                      width=LOCAL_WIDTH, height=LOCAL_HEIGHT, num_frames=n, num_inference_steps=LOCAL_STEPS)
         if image_path:
             frames = i2v(image=load_image(image_path).resize((LOCAL_WIDTH, LOCAL_HEIGHT)), **common).frames[0]
         else:
             frames = t2v(**common).frames[0]
-    try:
-        import torch
         torch.cuda.empty_cache()
-    except Exception:
-        pass
     arr = np.asarray(frames[len(frames) // 2])
     mean = arr.mean() / (255.0 if arr.dtype == np.uint8 else 1.0)
     if mean < 0.01:

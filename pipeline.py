@@ -197,6 +197,10 @@ def _run(st):
     try:
         (ROOT / st["id"] / "shots").mkdir(parents=True, exist_ok=True)
         scenes = st["plan"]["scenes"]
+        try:
+            video.prepare([full_prompt(st, sh) for s in scenes for sh in s["shots"] if not sh["done"]])
+        except Exception as e:
+            print("[gpu] prepare skipped:", str(e)[:200], flush=True)
         for _ in range(3):
             pending = [i for i, s in enumerate(scenes) if not all(sh["done"] for sh in s["shots"])]
             if not pending:
