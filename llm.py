@@ -1,4 +1,4 @@
-import json, os, re
+import json, os, re, time
 import requests
 from config import LLM_PROVIDER, LLM_MODEL
 
@@ -7,6 +7,26 @@ def _check(r):
     if r.status_code >= 400:
         raise RuntimeError(f"LLM error {r.status_code}: {r.text[:300]}")
     return r
+
+
+BUSY = (429, 500, 503, 504)
+FALLBACK_MODELS = ["gemini-3.5-flash-lite"]   # used when the main model is busy or retired
+
+
+def _post_retry(url, **kw):
+    """Retries while Google is busy (503/429), up to about 10 minutes, then tries the backup model."""
+    last = None
+    for model_url in [url] + [url.replace(LLM_MODEL, m) for m in FALLBACK_MODELS if LLM_MODEL in url]:
+        for attempt in range(8):
+            r = requests.post(model_url, **kw)
+            if r.status_code not in BUSY and r.status_code != 404:
+                return _check(r)
+            last = r
+            print(f"[llm] busy or unavailable ({r.status_code}), waiting and retrying...", flush=True)
+            time.sleep(min(15 * (attempt + 1), 120))
+        if model_url != url:
+            break
+    return _check(last)
 
 
 def ask(messages, system=""):
@@ -18,9 +38,9 @@ def ask(messages, system=""):
                               "parts": [{"text": m["content"]}]} for m in messages]}
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
-        r = _check(requests.post(
+        r = _post_retry(
             f"https://generativelanguage.googleapis.com/v1beta/models/{LLM_MODEL}:generateContent",
-            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, json=body, timeout=180))
+            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, json=body, timeout=180)
         return r.json()["candidates"][0]["content"]["parts"][0]["text"]
     if LLM_PROVIDER == "anthropic":
         r = _check(requests.post(
