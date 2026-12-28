@@ -17,8 +17,14 @@ def _post_retry(url, **kw):
     """Retries while Google is busy (503/429), up to about 10 minutes, then tries the backup model."""
     last = None
     for model_url in [url] + [url.replace(LLM_MODEL, m) for m in FALLBACK_MODELS if LLM_MODEL in url]:
-        for attempt in range(8):
-            r = requests.post(model_url, **kw)
+        for attempt in range(12):
+            try:
+                r = requests.post(model_url, **kw)
+            except requests.RequestException as e:          # timeouts and dropped connections
+                last = e
+                print(f"[llm] connection problem, retrying: {str(e)[:100]}", flush=True)
+                time.sleep(min(15 * (attempt + 1), 120))
+                continue
             if r.status_code not in BUSY and r.status_code != 404:
                 return _check(r)
             last = r
@@ -26,6 +32,8 @@ def _post_retry(url, **kw):
             time.sleep(min(15 * (attempt + 1), 120))
         if model_url != url:
             break
+    if isinstance(last, Exception):
+        raise last
     return _check(last)
 
 
@@ -40,14 +48,14 @@ def ask(messages, system=""):
             body["systemInstruction"] = {"parts": [{"text": system}]}
         r = _post_retry(
             f"https://generativelanguage.googleapis.com/v1beta/models/{LLM_MODEL}:generateContent",
-            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, json=body, timeout=180)
+            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, json=body, timeout=300)
         return r.json()["candidates"][0]["content"]["parts"][0]["text"]
     if LLM_PROVIDER == "anthropic":
         r = _check(requests.post(
             "https://api.anthropic.com/v1/messages",
             headers={"x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01"},
             json={"model": LLM_MODEL, "max_tokens": 8000, "system": system, "messages": messages},
-            timeout=180))
+            timeout=300))
         return "".join(b.get("text", "") for b in r.json()["content"])
     raise RuntimeError("Unknown LLM_PROVIDER " + LLM_PROVIDER)
 
