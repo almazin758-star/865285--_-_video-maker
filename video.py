@@ -213,8 +213,11 @@ def _local(prompt, image_path, out_path):
     with _gpu_lock:
         _encode([prompt])
         t2v, i2v = _load_local()
+        # match the picture model's number format (fixes "Half and Float" mismatch)
+        dt_model = t2v.transformer.dtype
         pe, pm = _embeds[prompt]
         ne, nm = _embeds[NEG]
+        pe, ne = pe.to(dtype=dt_model), ne.to(dtype=dt_model)
         n = (SHOT_SECONDS * 24) // 8 * 8 + 1
         common = dict(prompt_embeds=pe.cuda(), prompt_attention_mask=pm.cuda(),
                       negative_prompt_embeds=ne.cuda(), negative_prompt_attention_mask=nm.cuda(),
